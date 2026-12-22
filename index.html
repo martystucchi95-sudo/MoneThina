@@ -19,6 +19,7 @@
     html,body{margin:0;padding:0;background:#F7F6F3;font-family:'DM Sans',sans-serif;overscroll-behavior:none;}
     body{-webkit-overflow-scrolling:touch;}
     input,select,textarea,button{font-family:inherit;-webkit-appearance:none;}
+    input[type="color"]{-webkit-appearance:auto;appearance:auto;padding:3px;border:1.5px solid #EBEBEB;background:#fff;}
     select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23999' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px!important;}
     textarea{resize:vertical;}
     ::-webkit-scrollbar{display:none;}
@@ -34,6 +35,7 @@
 
 
 const MONTHS = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
+const PICK_COLORS = ["#E07A7A","#E8A0A0","#F0A8C0","#D890C8","#C8A8D8","#A0A8D8","#8BB4CC","#7CC4E0","#60C0B0","#8DB88A","#A8D08A","#C8D870","#F0C060","#F0A860","#D8A070","#B09080","#9AA0A8","#6E7A8A"];
 const PIE_COLORS = ["#E07A7A","#8DB88A","#8BB4CC","#C8A8D8","#F0C060","#60C0B0","#D8A070","#A0A8D8"];
 // Dopo gli 8 colori base ne genera di nuovi e distinti (angolo aureo), sempre in formato #hex
 const hslToHex = (h,sat,l)=>{ sat/=100; l/=100; const k=n=>(n+h/30)%12; const a=sat*Math.min(l,1-l);
@@ -204,7 +206,7 @@ const Toggle = ({on,onToggle}) => (
 );
 
 // ─── CATEGORY PICKER ────────────────────────────────────────────────────────
-function CategoryPicker({ categories, setCategories, type, value, onChange, tagValue, onTagChange }) {
+function CategoryPicker({ categories, setCategories, type, value, onChange, tagValue, onTagChange, catColors={} }) {
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [addingTag, setAddingTag] = useState(false);
@@ -215,6 +217,7 @@ function CategoryPicker({ categories, setCategories, type, value, onChange, tagV
   const tagOptions = selCat?.tags||[];
   const INCOME_COLORS = ["#8DB88A","#6AAF66","#4E9E4A","#72C46E","#A8D8A4","#5EBE5A"];
   const catColor = (cat) => {
+    if(catColors[cat.name]) return catColors[cat.name];
     const idx = categories.filter(c=>c.type===type).findIndex(c=>c.id===cat.id);
     if(type==="income") return INCOME_COLORS[idx % INCOME_COLORS.length];
     return pieColor(idx);
@@ -317,6 +320,8 @@ function App() {
   const [appName, setAppName]           = useState(()=>load("rspr3_appname","MoneThina"));
   const [budgets, setBudgets]           = useState(()=>load("rspr3_budgets",{}));
   const [monthNotes, setMonthNotes]     = useState(()=>load("rspr3_notes",{}));
+  const [catColors, setCatColors]       = useState(()=>load("rspr3_catcolors",{}));
+  const [colorEditName, setColorEditName] = useState(null);
 
   useEffect(()=>idbSave("rspr3_tx",transactions),[transactions]);
   useEffect(()=>idbSave("rspr3_rec",recurring),[recurring]);
@@ -325,6 +330,7 @@ function App() {
   useEffect(()=>idbSave("rspr3_appname",appName),[appName]);
   useEffect(()=>idbSave("rspr3_budgets",budgets),[budgets]);
   useEffect(()=>idbSave("rspr3_notes",monthNotes),[monthNotes]);
+  useEffect(()=>idbSave("rspr3_catcolors",catColors),[catColors]);
 
   // Chiedi storage persistente per evitare che Android cancelli i dati
   useEffect(()=>{
@@ -340,7 +346,7 @@ function App() {
     if(!lastBackup || now - Number(lastBackup) > weekMs){
       // Salva snapshot completo
       setTimeout(()=>{
-        const snap = {transactions,recurring,goals,categories,appName,budgets,monthNotes,savedAt:new Date().toISOString()};
+        const snap = {transactions,recurring,goals,categories,appName,budgets,monthNotes,catColors,savedAt:new Date().toISOString()};
         try { localStorage.setItem("rspr3_snapshot", JSON.stringify(snap)); localStorage.setItem("rspr3_lastBackup", String(now)); } catch{}
         idbSave("rspr3_snapshot", snap);
       }, 2000);
@@ -349,9 +355,9 @@ function App() {
 
   // Recovery da IndexedDB + snapshot se localStorage è vuoto
   useEffect(()=>{
-    const keys = ["rspr3_tx","rspr3_rec","rspr3_goals","rspr3_cats","rspr3_appname","rspr3_budgets","rspr3_notes"];
-    const setters = [setTransactions,setRecurring,setGoals,setCategories,setAppName,setBudgets,setMonthNotes];
-    const defaults = [[],[],[],[],"MoneThina",{},{}];
+    const keys = ["rspr3_tx","rspr3_rec","rspr3_goals","rspr3_cats","rspr3_appname","rspr3_budgets","rspr3_notes","rspr3_catcolors"];
+    const setters = [setTransactions,setRecurring,setGoals,setCategories,setAppName,setBudgets,setMonthNotes,setCatColors];
+    const defaults = [[],[],[],[],"MoneThina",{},{},{}];
     const allEmpty = keys.every(k=>!localStorage.getItem(k));
     if(allEmpty){
       // Prova prima IndexedDB
@@ -370,6 +376,7 @@ function App() {
               if(snap.appName) setAppName(snap.appName);
               if(snap.budgets) setBudgets(snap.budgets);
               if(snap.monthNotes) setMonthNotes(snap.monthNotes);
+              if(snap.catColors) setCatColors(snap.catColors);
             }
           });
         }
@@ -484,7 +491,7 @@ function App() {
     const j = extraExpNames.indexOf(name);
     return expNamesFixed.length + (j>=0?j:0);
   };
-  const catColorByName = (name)=>pieColor(colorIdxOf(name));
+  const catColorByName = (name)=>catColors[name] || pieColor(colorIdxOf(name));
   const pieData = Object.entries(expByCat).map(([label,d])=>({
     label, value:d.value, tags:d.tags, color:catColorByName(label)
   }));
@@ -1351,6 +1358,7 @@ function App() {
                   .map(c=>(
                 <div key={c.id} style={{padding:"9px 0",borderBottom:`1px solid ${C.border}`}}>
                   <div style={{display:"flex",alignItems:"center"}}>
+                    <button onClick={()=>setColorEditName(c.name)} title="Cambia colore" style={{width:22,height:22,borderRadius:"50%",border:"2px solid #fff",boxShadow:"0 0 0 1.5px "+C.border,background:c.type==="income"?(catColors[c.name]||C.income):catColorByName(c.name),cursor:"pointer",marginRight:10,flexShrink:0,padding:0}}/>
                     <div style={{flex:1}}>
                       <span style={{fontWeight:600,fontSize:13,color:C.text}}>{c.name}</span>
                       <span style={{fontSize:11,color:C.muted,marginLeft:8}}>{c.type==="income"?"entrata":"uscita"}</span>
@@ -1371,6 +1379,17 @@ function App() {
                 </div>
               ))
             }
+            {extraExpNames.length>0&&(
+              <div style={{marginTop:14}}>
+                <div style={{fontSize:11,color:C.muted,marginBottom:6}}>Altre voci (non nell'elenco)</div>
+                {extraExpNames.map(n=>(
+                  <div key={n} style={{display:"flex",alignItems:"center",padding:"7px 0"}}>
+                    <button onClick={()=>setColorEditName(n)} title="Cambia colore" style={{width:22,height:22,borderRadius:"50%",border:"2px solid #fff",boxShadow:"0 0 0 1.5px "+C.border,background:catColorByName(n),cursor:"pointer",marginRight:10,flexShrink:0,padding:0}}/>
+                    <span style={{fontWeight:600,fontSize:13,color:C.text}}>{n}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Backup — in fondo */}
@@ -1378,7 +1397,7 @@ function App() {
             <div style={{fontWeight:700,fontSize:14,color:C.text,marginBottom:14}}>💾 Backup dati</div>
             <div style={{display:"flex",gap:10}}>
               <button onClick={()=>{
-                const data={transactions,recurring,goals,categories,exportedAt:new Date().toISOString()};
+                const data={transactions,recurring,goals,categories,budgets,monthNotes,catColors,appName,exportedAt:new Date().toISOString()};
                 const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
                 const url=URL.createObjectURL(blob);
                 const a=document.createElement("a");
@@ -1401,6 +1420,10 @@ function App() {
                     if(data.recurring) setRecurring(data.recurring);
                     if(data.goals) setGoals(data.goals);
                     if(data.categories) setCategories(data.categories);
+                    if(data.budgets) setBudgets(data.budgets);
+                    if(data.monthNotes) setMonthNotes(data.monthNotes);
+                    if(data.catColors) setCatColors(data.catColors);
+                    if(data.appName) setAppName(data.appName);
                     alert("✅ Dati importati con successo!");
                   } catch { alert("❌ File non valido"); }
                 };
@@ -1434,7 +1457,7 @@ function App() {
           </div>
           <input style={{...inp,marginBottom:12}} type="number" placeholder="Importo €" value={txForm.amount} onChange={e=>setTxForm(f=>({...f,amount:e.target.value}))}/>
           <div style={{fontSize:12,color:C.muted,marginBottom:6}}>Categoria</div>
-          <CategoryPicker categories={categories} setCategories={setCategories} type={txForm.type} value={txForm.category} onChange={v=>setTxForm(f=>({...f,category:v}))} tagValue={txForm.tag} onTagChange={v=>setTxForm(f=>({...f,tag:v}))}/>
+          <CategoryPicker catColors={catColors} categories={categories} setCategories={setCategories} type={txForm.type} value={txForm.category} onChange={v=>setTxForm(f=>({...f,category:v}))} tagValue={txForm.tag} onTagChange={v=>setTxForm(f=>({...f,tag:v}))}/>
           <input style={{...inp,marginBottom:12}} type="text" placeholder="Nota (opzionale)" value={txForm.note} onChange={e=>setTxForm(f=>({...f,note:e.target.value}))}/>
           <input style={{...inp,marginBottom:14}} type="date" value={txForm.date} onChange={e=>setTxForm(f=>({...f,date:e.target.value}))}/>
           {/* Toggle ricorrente */}
@@ -1489,7 +1512,7 @@ function App() {
           </div>
           <input style={{...inp,marginBottom:12}} type="number" placeholder="Importo €" value={recForm.amount} onChange={e=>setRecForm(f=>({...f,amount:e.target.value}))}/>
           <div style={{fontSize:12,color:C.muted,marginBottom:6}}>Categoria</div>
-          <CategoryPicker categories={categories} setCategories={setCategories} type={recForm.type} value={recForm.category} onChange={v=>setRecForm(f=>({...f,category:v}))} tagValue={recForm.tag} onTagChange={v=>setRecForm(f=>({...f,tag:v}))}/>
+          <CategoryPicker catColors={catColors} categories={categories} setCategories={setCategories} type={recForm.type} value={recForm.category} onChange={v=>setRecForm(f=>({...f,category:v}))} tagValue={recForm.tag} onTagChange={v=>setRecForm(f=>({...f,tag:v}))}/>
           <input style={{...inp,marginBottom:12}} type="text" placeholder="Nota (es. Affitto)" value={recForm.note} onChange={e=>setRecForm(f=>({...f,note:e.target.value}))}/>
           <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:8}}>
             <span style={{fontSize:13,color:C.muted,flexShrink:0}}>Ogni</span>
@@ -1556,7 +1579,7 @@ function App() {
           <input style={{...inp,marginBottom:10}} type="number" placeholder={`Importo (attuale: ${confirmRec.tx.amount}€)`} value={confirmRec.newAmount||""} onChange={e=>setConfirmRec(c=>({...c,newAmount:e.target.value}))}/>
           <input style={{...inp,marginBottom:10}} type="date" value={confirmRec.newDate||confirmRec.tx.date} onChange={e=>setConfirmRec(c=>({...c,newDate:e.target.value}))}/>
           <div style={{fontSize:12,color:C.muted,marginBottom:6}}>Categoria</div>
-          <CategoryPicker
+          <CategoryPicker catColors={catColors}
             categories={categories} setCategories={setCategories}
             type={confirmRec.tx.type}
             value={confirmRec.newCategory!==undefined?confirmRec.newCategory:confirmRec.tx.category||""}
@@ -1811,6 +1834,32 @@ function App() {
           </Modal>
         );
       })()}
+
+      {/* Scelta colore categoria */}
+      {colorEditName&&(
+        <Modal title={`Colore · ${colorEditName}`} onClose={()=>setColorEditName(null)}>
+          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}>
+            <div style={{width:34,height:34,borderRadius:"50%",background:catColors[colorEditName]||catColorByName(colorEditName),boxShadow:"0 0 0 1.5px "+C.border}}/>
+            <span style={{fontSize:13,color:C.muted}}>Scegli un colore dalla palette o creane uno tuo</span>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:10,marginBottom:16}}>
+            {PICK_COLORS.map(col=>(
+              <button key={col} onClick={()=>{setCatColors(prev=>({...prev,[colorEditName]:col}));setColorEditName(null);}}
+                style={{aspectRatio:"1",borderRadius:"50%",background:col,cursor:"pointer",padding:0,
+                  border:catColors[colorEditName]===col?"3px solid "+C.text:"3px solid transparent",boxShadow:"0 0 0 1px "+C.border}}/>
+            ))}
+          </div>
+          <div style={{fontSize:12,color:C.muted,marginBottom:6}}>Colore personalizzato</div>
+          <input type="color" value={(catColors[colorEditName]||"#8DB88A").slice(0,7)}
+            onChange={e=>setCatColors(prev=>({...prev,[colorEditName]:e.target.value}))}
+            style={{width:"100%",height:46,borderRadius:12,marginBottom:14,cursor:"pointer"}}/>
+          <div style={{display:"flex",gap:8}}>
+            {catColors[colorEditName]&&<button onClick={()=>{setCatColors(prev=>Object.fromEntries(Object.entries(prev).filter(([k])=>k!==colorEditName)));setColorEditName(null);}}
+              style={{flex:1,background:C.bg,border:`1.5px solid ${C.border}`,borderRadius:14,padding:"12px",fontWeight:600,fontFamily:"inherit",fontSize:13,cursor:"pointer",color:C.text}}>Colore automatico</button>}
+            <Btn onClick={()=>setColorEditName(null)} style={{flex:1}}>Fatto</Btn>
+          </div>
+        </Modal>
+      )}
 
       {/* Nome app */}
       {modal==="editName" && (
